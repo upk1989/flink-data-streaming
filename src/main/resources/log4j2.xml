@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN">
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n"/>
+        </Console>
+    </Appenders>
+    <Loggers>
+        <Root level="INFO">
+            <AppenderRef ref="Console"/>
+        </Root>
+        <!-- Our application logs -->
+        <Logger name="com.flink.attribution" level="DEBUG" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
+        <!-- Flink framework logs -->
+        <Logger name="org.apache.flink" level="INFO"/>
+        <!-- Kafka client logs -->
+        <Logger name="org.apache.kafka" level="WARN"/>
+        <!-- ClickHouse JDBC logs -->
+        <Logger name="com.clickhouse" level="WARN"/>
+    </Loggers>
+</Configuration>
