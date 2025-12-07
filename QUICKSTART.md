@@ -175,11 +175,14 @@ java -cp target/flink-ad-attribution-1.0-SNAPSHOT.jar \
   com.flink.attribution.producers.MockDataGenerator
 ```
 
-This will generate:
-- 100 impressions (one every 100ms)
-- 50 clicks (one every 200ms)
-- ~10% duplicates (for testing deduplication)
-- ~5% malformed events (for testing error handling)
+**Default Mode (Session-Based):** Generates realistic user journeys
+- 20 user sessions
+- 2-5 impressions per session (same user/product/campaign)
+- 70% of sessions have 1-2 clicks
+- UUID-based unique event IDs
+- Tests realistic attribution scenarios
+
+**To use legacy random mode:** Edit `MockDataGenerator.main()` to call `generateImpressions()` and `generateClicks()` instead
 
 ---
 
@@ -254,16 +257,23 @@ bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic impressi
 2025-11-30 15:31:00 INFO  Duplicates detected: 10
 ```
 
-### ClickHouse
+### ClickHouse (Session-Based Mode)
 ```
-Total Events: 150
-├─ Valid: 135 (90%)
-├─ Discarded: 5 (3.3%)  - decryption failures
-└─ Duplicates: 10 (6.7%)
+Total Events: ~67-103 events (varies by random click-through)
+├─ Valid: Most events (session-based has no malformed events by default)
+├─ Impressions: 40-100 (2-5 per session × 20 sessions)
+└─ Clicks: 27-47 (70% sessions × 1-2 clicks)
 
-By Event Type:
-├─ Impressions: 100
-└─ Clicks: 50
+Event Characteristics:
+- Same session_id for related impressions + clicks
+- Same user_id, product_id, campaign_id within session
+- Realistic click-through rate (~64%)
+- UUID event IDs (e.g., "550e8400-e29b-41d4-a716-446655440000")
+```
+
+**Expected Log Output:**
+```
+Generated 20 sessions: 67 impressions, 43 clicks (CTR: 64.2%)
 ```
 
 ---

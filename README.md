@@ -270,10 +270,12 @@ Attributed Orders → Hourly Window (tumbling)
 - Auto-bid vs static bid campaigns
 - Targeting attributes
 
-**2. Impression/Click Producer**
-- Simulates ad server
-- Encrypts ad_token
-- Generates impressions and clicks
+**2. Impression/Click Producer (MockDataGenerator)** ✅ **Implemented**
+- Simulates ad server with realistic user behavior
+- Session-based generation: 2-5 impressions → clicks (70% CTR)
+- Encrypts ad_token (AES-256-GCM)
+- UUID-based unique event IDs
+- Legacy mode: Random independent events
 
 **3. Order Producer**
 - Simulates order service
@@ -444,7 +446,7 @@ ORDER BY (hour, campaign_id, pricing_model, advertiser_id, product_id,
 ### 📋 Pending (Phase 4: Data Producers)
 
 - [ ] Campaign metadata producer
-- [ ] Impression/Click producer (with encrypted ad_token)
+- [x] Impression/Click producer (with encrypted ad_token) - **Session-based generation implemented**
 - [ ] Order producer
 - [ ] Product catalog producer
 
@@ -629,6 +631,6 @@ flink-data-streaming/
 
 ---
 
-**Status:** Phase 1 Complete (Data Models) | Phase 2 In Progress (Flink Operators)
+**Status:** Phase 1 Complete (Data Models) | Phase 2 In Progress (Flink Operators) | Phase 4 Partial (Session-Based Data Generator)
 
-**Last Updated:** 2025-11-30
+**Last Updated:** 2025-12-07

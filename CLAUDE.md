@@ -46,6 +46,10 @@ java -cp target/flink-ad-attribution-1.0-SNAPSHOT.jar com.flink.attribution.AdAt
 java -cp target/flink-ad-attribution-1.0-SNAPSHOT.jar com.flink.attribution.producers.MockDataGenerator
 ```
 
+**Data Generation Modes:**
+- **Session-based (Recommended):** Generates realistic user journeys with 2-5 impressions per session, followed by clicks (70% probability). Each session maintains consistent user_id, session_id, product_id, and campaign_id.
+- **Legacy mode:** Generates random independent impressions and clicks (preserved for backward compatibility)
+
 ### Reset Kafka Topics
 ```bash
 # Clear old data and recreate topics (useful after encryption key changes)
@@ -118,7 +122,7 @@ src/main/java/com/flink/attribution/
 ├── sinks/                   # ClickHouse sinks
 │   └── ClickHouseRawEventsSink.java
 ├── producers/               # Kafka data generators
-│   └── MockDataGenerator.java
+│   └── MockDataGenerator.java  # Supports session-based + legacy generation modes
 ├── utils/                   # Utilities
 │   ├── EncryptionUtil.java  # AES-256-GCM encryption/decryption
 │   ├── EncryptionTest.java  # Test utility for encryption/decryption
@@ -214,6 +218,36 @@ CLICKHOUSE_FLUSH_INTERVAL_MS="5000"
 4. Create Kafka source in `AdAttributionJob.java`
 5. Add conversion logic to `EnrichedAdEvent` if needed
 
+### Generating Session-Based Test Data
+
+Use `generateSessionBasedEvents()` for realistic user journeys:
+
+```java
+MockDataGenerator generator = new MockDataGenerator();
+
+// Generate 20 sessions with realistic user behavior
+generator.generateSessionBasedEvents(20, 100);
+// - Each session: 2-5 impressions
+// - 70% of sessions: 1-2 clicks
+// - 100ms interval between events
+// - Same user_id, session_id, product_id, campaign_id within session
+
+generator.close();
+```
+
+**Key Benefits:**
+- Realistic attribution testing (sessions have consistent data)
+- Tests deduplication logic with natural duplicates
+- Simulates actual user click-through behavior
+- UUID-based event_id ensures uniqueness
+
+**Legacy Mode (Random Events):**
+```java
+// Still available for specific test scenarios
+generator.generateImpressions(100, 100);
+generator.generateClicks(50, 200);
+```
+
 ### Testing Encryption/Decryption
 
 Use the `EncryptionTest` utility to verify encryption/decryption:
@@ -251,13 +285,17 @@ AdTokenData decrypted = EncryptionUtil.decryptAdToken(encrypted);
 - Decryption operator with side outputs
 - Deduplication operator with stateful processing (30-hour TTL)
 - ClickHouse raw_events sink (with compression disabled for compatibility)
-- Mock data generator for testing
+- Mock data generator with session-based user journeys
 - Configuration management
 - End-to-end pipeline: Kafka → Decrypt → Deduplicate → ClickHouse ✓
 - Encryption test utility for debugging
 - Kafka topic reset script
 
-**Recent Fixes (2025-12-07):**
+**Recent Updates (2025-12-07):**
+- Added session-based event generation to MockDataGenerator (realistic user journeys)
+- Implemented UserSession class for consistent session/user/product/campaign data
+- UUID-based event_id generation (replaced sequential counters)
+- generateSessionBasedEvents() method: 2-5 impressions per session, 70% click-through rate
 - Fixed ClickHouse JDBC driver compatibility (upgraded to 0.7.1, disabled LZ4 compression)
 - Fixed AdTokenData serialization issue (@JsonIgnore annotations on helper methods)
 - Reduced encrypted token size from 444 to 292 characters

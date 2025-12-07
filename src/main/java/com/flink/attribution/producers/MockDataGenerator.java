@@ -44,6 +44,23 @@ public class MockDataGenerator {
     private final Random random = new Random();
     private final AtomicLong eventCounter = new AtomicLong(0);
 
+    private static class UserSession {
+        String sessionId;
+        String userId;
+        String productId;
+        String campaignId;
+        AdTokenData tokenData;
+
+        UserSession(String sessionId, String userId, String productId,
+                    String campaignId, AdTokenData tokenData) {
+            this.sessionId = sessionId;
+            this.userId = userId;
+            this.productId = productId;
+            this.campaignId = campaignId;
+            this.tokenData = tokenData;
+                    }
+    }
+
     // Test data pools
     private static final String[] USERS = {"user_001", "user_002", "user_003", "user_004", "user_005"};
     private static final String[] SESSIONS = {"session_001", "session_002", "session_003"};
@@ -145,6 +162,123 @@ public class MockDataGenerator {
     }
 
     /**
+     * Generate session-based events with realistic user journeys.
+     * Each session has multiple impressions followed by potential clicks
+     * 
+     * @param  numSessions Number of user sessions to generate
+     * @param intervalMs Interval between events in milliseconds
+     */
+    public void generateSessionBasedEvents(int numSessions, long intervalMs)
+    throws Exception {
+        LOG.info("Generating {} sessions with realistic user journeys", numSessions);
+
+        int totalImpressions = 0;
+        int totalClicks = 0;
+
+        for (int i=0; i<numSessions; i++) {
+            // create one user session with consistent data
+            UserSession session = createSession();
+
+            //generate impressions for this session
+            int numImpressions = 2 + random.nextInt(4);
+            for (int j=0; j< numImpressions; j++) {
+                ImpressionEvent impression = createImpressionForSession(session);
+                String json = objectMapper.writeValueAsString(impression);
+
+                ProducerRecord<String, String> record = new ProducerRecord<>(PipelineConfig.TOPIC_IMPRESSIONS, impression.getUserId(), json);
+
+                producer.send(record, (metadata, exception) -> {
+                    if (exception != null) {
+                        LOG.error("Failed to send impressions {}", impression.getEventId(), exception);
+                    } else {
+                        LOG.debug(" Sent Impressions: {} for session: {}", impression.getEventId(), impression.getSessionId());
+                    }
+                });
+
+                totalImpressions++;
+                if (intervalMs>0) {
+                    Thread.sleep(intervalMs);
+                }
+            }
+            
+            // 70% chance user clicks after viewing impressions
+            if (random.nextDouble() < 0.70) {
+                int numClicks = 1 + random.nextInt(2);  // 1-2 clicks
+                for (int j = 0; j < numClicks; j++) {
+                    ClickEvent click = createClickForSession(session);
+                    String json = objectMapper.writeValueAsString(click);
+
+                    ProducerRecord<String, String> record = new ProducerRecord<>(
+                        PipelineConfig.TOPIC_CLICKS,
+                        click.getUserId(),
+                        json
+                    );
+
+                    producer.send(record, (metadata, exception) -> {
+                        if (exception != null) {
+                            LOG.error("Failed to send click: {}", click.getEventId(), exception);
+                        } else {
+                            LOG.debug("Sent click: {} for session: {}",
+                                    click.getEventId(), click.getSessionId());
+                        }
+                    });
+
+                    totalClicks++;
+                    if (intervalMs > 0) {
+                        Thread.sleep(intervalMs);
+                    }
+                }
+            }
+        }
+        producer.flush();
+        LOG.info("Generated {} sessions: {} impressions, {} clicks (CTR:     {:.1f}%)",
+                numSessions, totalImpressions, totalClicks,
+                (totalClicks * 100.0 / totalImpressions));
+    }
+
+    /**
+     * Create an impression event for a specific session.
+     * Uses consistent session/user/product/campaign data.
+     */
+    private ImpressionEvent createImpressionForSession(UserSession session) 
+    throws Exception {
+        ImpressionEvent impression = new ImpressionEvent();
+        impression.setEventId(UUID.randomUUID().toString());
+        impression.setTimestamp(System.currentTimeMillis());
+        impression.setUserId(session.userId);
+        impression.setSessionId(session.sessionId);
+        impression.setProductId(session.productId);
+
+        // Encrypt the session's tokenData (same token for all events in session)
+        String encryptedToken =
+    EncryptionUtil.encryptAdToken(session.tokenData);
+        impression.setAdToken(encryptedToken);
+
+        return impression;
+    }
+
+    /**
+     * Create a click event for a specific session.
+     * Uses consistent session/user/product/campaign data.
+     */
+    private ClickEvent createClickForSession(UserSession session) throws 
+    Exception {
+        ClickEvent click = new ClickEvent();
+        click.setEventId(UUID.randomUUID().toString());
+        click.setTimestamp(System.currentTimeMillis());
+        click.setUserId(session.userId);
+        click.setSessionId(session.sessionId);
+        click.setProductId(session.productId);
+
+        // Encrypt the session's tokenData (same token for all events in session)
+        String encryptedToken =
+    EncryptionUtil.encryptAdToken(session.tokenData);
+        click.setAdToken(encryptedToken);
+
+        return click;
+    }
+
+    /**
      * Create a mock impression event.
      */
     private ImpressionEvent createImpression(int index) throws Exception {
@@ -158,7 +292,8 @@ public class MockDataGenerator {
         String campaignId = isDuplicate ? CAMPAIGNS[0] : randomElement(CAMPAIGNS);
 
         ImpressionEvent impression = new ImpressionEvent();
-        impression.setEventId("imp_" + eventNum);
+        //impression.setEventId("imp_" + eventNum);
+        impression.setEventId( UUID.randomUUID().toString());
         impression.setTimestamp(System.currentTimeMillis());
         impression.setUserId(userId);
         impression.setSessionId(sessionId);
@@ -200,7 +335,8 @@ public class MockDataGenerator {
         String campaignId = isDuplicate ? CAMPAIGNS[0] : randomElement(CAMPAIGNS);
 
         ClickEvent click = new ClickEvent();
-        click.setEventId("clk_" + eventNum);
+        //click.setEventId("clk_" + eventNum);
+        click.setEventId(UUID.randomUUID().toString());
         click.setTimestamp(System.currentTimeMillis());
         click.setUserId(userId);
         click.setSessionId(sessionId);
@@ -228,6 +364,31 @@ public class MockDataGenerator {
         return click;
     }
 
+     /**
+     * Create a user session with consistent session/user/product/campaign 
+     data.
+    */
+    private UserSession createSession() throws Exception {
+        // Generate unique session ID (shorted UUID)
+        String sessionId = UUID.randomUUID().toString();
+        String userId = randomElement(USERS);
+        String productId = randomElement(PRODUCTS);
+        String campaignId = randomElement(CAMPAIGNS);
+
+        // Create ad token data that will be reused for all events in this session
+        AdTokenData tokenData = new AdTokenData();
+        tokenData.setCampaignId(campaignId);
+        tokenData.setPricingModel(randomElement(PRICING_MODELS).getValue());
+        tokenData.setMicroCost(randomBidPrice());
+        tokenData.setPlacement(randomElement(PLACEMENTS).getValue());
+        tokenData.setAdvertiserId(randomElement(ADVERTISERS));
+
+        tokenData.setCustomerSegment(randomElement(CUSTOMER_SEGMENTS).getValue());
+        tokenData.setGeoHash(randomElement(GEO_HASHES));
+        
+        return new UserSession(sessionId, userId, productId, campaignId, tokenData);
+        
+    }
     /**
      * Generate random bid price between $0.10 and $2.00.
      */
@@ -260,19 +421,13 @@ public class MockDataGenerator {
         MockDataGenerator generator = new MockDataGenerator();
 
         try {
-            // Generate 100 impressions (one every 100ms)
-            generator.generateImpressions(100, 100);
-
-            // Wait a bit
-            Thread.sleep(1000);
-
-            // Generate 50 clicks (one every 200ms)
-            generator.generateClicks(50, 200);
+            // Test the new session-based generator
+            generator.generateSessionBasedEvents(20, 100);  // 20 sessions, 100ms  between events
 
             LOG.info("Data generation complete!");
 
         } finally {
             generator.close();
         }
-    }
+        }
 }
